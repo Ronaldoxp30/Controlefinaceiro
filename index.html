@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Controle Financeiro</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f6f9;
+      margin: 0;
+      padding: 0;
+    }
+    header {
+      background: #2c3e50;
+      color: white;
+      padding: 15px;
+      text-align: center;
+    }
+    main {
+      padding: 20px;
+      max-width: 900px;
+      margin: auto;
+    }
+    h2 {
+      margin-top: 20px;
+      color: #2c3e50;
+    }
+    .form-box {
+      background: white;
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+    }
+    label {
+      display: block;
+      margin-top: 10px;
+      font-weight: bold;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 10px;
+      margin-top: 5px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 16px;
+    }
+    button {
+      background: #27ae60;
+      color: white;
+      border: none;
+      cursor: pointer;
+      margin-top: 15px;
+      font-weight: bold;
+      font-size: 18px;
+    }
+    button:hover {
+      background: #219150;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: white;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      border-radius: 8px;
+      overflow: hidden;
+      margin-top: 20px;
+    }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid #eee;
+      text-align: left;
+      font-size: 16px;
+    }
+    th {
+      background: #34495e;
+      color: white;
+    }
+    .resumo {
+      display: flex;
+      justify-content: space-between;
+      margin: 20px 0;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card {
+      flex: 1;
+      min-width: 120px;
+      padding: 15px;
+      border-radius: 8px;
+      background: white;
+      text-align: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      font-size: 18px;
+    }
+    .ganho { color: green; }
+    .gasto { color: red; }
+    .saldo { color: #2c3e50; font-weight: bold; }
+    canvas {
+      margin-top: 20px;
+      background: white;
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>💰 Controle Financeiro</h1>
+  </header>
+  <main>
+    <section class="form-box">
+      <h2>Novo Lançamento</h2>
+      <label>Descrição:</label>
+      <input type="text" id="descricao">
+      <label>Valor (R$):</label>
+      <input type="number" id="valor" step="0.01">
+      <label>Tipo:</label>
+      <select id="tipo">
+        <option value="ganho">Ganho</option>
+        <option value="gasto">Gasto</option>
+      </select>
+      <label>Mês/Ano:</label>
+      <input type="month" id="mesAno">
+      <button onclick="adicionarLancamento()">Salvar</button>
+    </section>
+
+    <section class="resumo">
+      <div class="card ganho">
+        <h3>Ganhos</h3>
+        <p id="totalGanhos">R$ 0,00</p>
+      </div>
+      <div class="card gasto">
+        <h3>Gastos</h3>
+        <p id="totalGastos">R$ 0,00</p>
+      </div>
+      <div class="card saldo">
+        <h3>Saldo</h3>
+        <p id="saldo">R$ 0,00</p>
+      </div>
+    </section>
+
+    <h2>Lançamentos do Mês</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Descrição</th>
+          <th>Valor</th>
+          <th>Tipo</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody id="tabelaLancamentos"></tbody>
+    </table>
+
+    <canvas id="grafico" height="120"></canvas>
+  </main>
+
+  <script>
+    let lancamentos = JSON.parse(localStorage.getItem("lancamentos")) || [];
+    let chart;
+
+    function formatarMoeda(valor) {
+      return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    }
+
+    function salvarLocal() {
+      localStorage.setItem("lancamentos", JSON.stringify(lancamentos));
+    }
+
+    function adicionarLancamento() {
+      const descricao = document.getElementById("descricao").value;
+      const valor = parseFloat(document.getElementById("valor").value);
+      const tipo = document.getElementById("tipo").value;
+      const mesAno = document.getElementById("mesAno").value;
+
+      if (!descricao || isNaN(valor) || !mesAno) {
+        alert("Preencha todos os campos!");
+        return;
+      }
+
+      lancamentos.push({ descricao, valor, tipo, mesAno });
+      salvarLocal();
+      atualizarTela();
+      limparFormulario();
+    }
+
+    function removerLancamento(index) {
+      if (confirm("Deseja remover este lançamento?")) {
+        lancamentos.splice(index, 1);
+        salvarLocal();
+        atualizarTela();
+      }
+    }
+
+    function atualizarTela() {
+      const mesAno = document.getElementById("mesAno").value || new Date().toISOString().slice(0,7);
+      const tabela = document.getElementById("tabelaLancamentos");
+      tabela.innerHTML = "";
+      let totalGanhos = 0;
+      let totalGastos = 0;
+
+      lancamentos.forEach((l, index) => {
+        if (l.mesAno === mesAno) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${l.descricao}</td>
+            <td>${formatarMoeda(l.valor)}</td>
+            <td>${l.tipo}</td>
+            <td><button onclick="removerLancamento(${index})">❌</button></td>
+          `;
+          tabela.appendChild(tr);
+
+          if (l.tipo === "ganho") totalGanhos += l.valor;
+          else totalGastos += l.valor;
+        }
+      });
+
+      document.getElementById("totalGanhos").innerText = formatarMoeda(totalGanhos);
+      document.getElementById("totalGastos").innerText = formatarMoeda(totalGastos);
+      document.getElementById("saldo").innerText = formatarMoeda(totalGanhos - totalGastos);
+
+      atualizarGrafico(totalGanhos, totalGastos);
+    }
+
+    function atualizarGrafico(ganhos, gastos) {
+      const ctx = document.getElementById("grafico").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: ["Ganhos", "Gastos"],
+          datasets: [{
+            label: "R$",
+            data: [ganhos, gastos],
+            backgroundColor: ["green", "red"]
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    function limparFormulario() {
+      document.getElementById("descricao").value = "";
+      document.getElementById("valor").value = "";
+      document.getElementById("tipo").value = "ganho";
+    }
+
+    atualizarTela();
+  </script>
+</body>
+</html>
